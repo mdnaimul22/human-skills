@@ -1,3 +1,0 @@
-"""
-Global source package.
-"""
