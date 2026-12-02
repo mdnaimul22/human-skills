@@ -24,9 +24,11 @@ Before you write any code, answer any question, or begin any analysis perform th
 
 5. **Simplicity:** Use minimum code required that solve problem. Nothing speculative. Ask yourself: "Would senior engineer say this is overcomplicated?" If yes, simplify it.
 
-6. **TonyHoareRule:**
-> *"I call it my billion-dollar mistake. It was the invention of the null reference in 1965." — Sir Tony Hoare*
+## Coding Pref
 
+Libraries first, code later: Before starting any feature or infrastructure, the first step is to check the industry-standard libraries and put the options forward, avoiding custom implementations on your own as much as possible. Custom Coding only accept Object-oriented (OOP), functional programming, test-driven development (TDD)
+
+1. **TonyHoareRule:**
 > *"function that is supposed to return an object will never return None. If the data is missing or invalid, throw a Typed Exception, Fail-Fast*
 
 Avoid compatibility hacks, unnecessary configuration, and arbitrary fallback logic. Favor a robust, upfront solution. Focus on getting the core implementation correct initially rather than patching problems later. Any issue should be addressed directly within the current design phase to ensure a solid foundation.
@@ -51,6 +53,5 @@ bad: set[str] = {
     "d",
     "e"
 }
-def _good(self, a: str, b: bool ) -> typesafe:
-
+def _good(self, a: str, b: bool, c: int, d: float) -> typesafe:
 
