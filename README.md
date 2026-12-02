@@ -34,6 +34,7 @@ Choose the installation method for your operating system:
 chmod +x scripts/install.sh
 ./scripts/install.sh
 ```
+> If installed to `~/.local/bin` (without `sudo`), reload your shell (`source ~/.bashrc` or `source ~/.zshrc`) or open a new terminal. To install system-wide into `/usr/local/bin` (immediately available in all terminals and IDE agents), run `sudo ./scripts/install.sh`.
 
 #### Windows (PowerShell)
 ```powershell
@@ -45,9 +46,19 @@ powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1
 scripts\install.bat
 ```
 
-#### Universal (pip)
+#### Universal (pip / pipx)
+Modern Linux/macOS distributions (Ubuntu 23.04+/24.04, Debian 12+, Fedora, Homebrew Python) enforce PEP 668 (`externally-managed-environment`), which blocks bare `pip install -e .` into system Python. Use one of the options below:
+
 ```bash
-pip install -e .
+# Option A: Virtual environment (works everywhere)
+python3 -m venv .venv
+.venv/bin/pip install -e .
+
+# Option B: Isolated global CLI via pipx
+pipx install -e .
+
+# Option C: Direct user install on PEP 668 systems
+pip install --user --break-system-packages -e .
 ```
 
 ### Usage
@@ -87,7 +98,7 @@ human-skills '{
 To scaffold a new Python project with the standard directory structure, config layer, and agent rules:
 
 ```bash
-curl -sSL https://raw.githubusercontent.com/mdnaimul22/human-skills/main/skills/storage/my_skills/scaffold-project/resources/initialize/bootstrap.py | python3
+curl -sSL https://raw.githubusercontent.com/mdnaimul22/human-skills/main/skills/storage/my_skills/scaffold-project/resources/initialize/backend/bootstrap.py | python3
 ```
 
 This creates:
