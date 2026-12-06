@@ -9,7 +9,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { delimiter, join } from "node:path";
+import { delimiter, join, sep } from "node:path";
 import { tmpdir } from "node:os";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
@@ -428,6 +428,54 @@ for (const [layout, bundle, workDir] of [
     );
   }
 }
+
+// fails without the fix: npx keeps packages it runs in ~/.npm, which was used whoever owned it.
+test("refuses an npm cache folder that another account owns or every account can write", () => {
+  const folders = (cache) => (path) =>
+    path === "/home/person" ? { isDirectory: () => true, uid: 501, mode: 0o40755 } : cache;
+  const cache = (uid, mode) => folders({ isDirectory: () => true, uid, mode });
+  assert.equal(npmFolder("/home/person", cache(501, 0o40755), 501), "/home/person");
+  // npm makes it under the umask, and 002 (writable by the account's own group) is common on Linux.
+  assert.equal(npmFolder("/home/person", cache(501, 0o40775), 501), "/home/person");
+  assert.equal(npmFolder("/home/person", folders(undefined), 501), "/home/person");
+  assert.equal(npmFolder("/home/person", cache(0, 0o40755), null), "/home/person");
+  assert.throws(
+    () => npmFolder("/home/person", cache(0, 0o40755), 501),
+    /\.npm belongs to another account/,
+  );
+  assert.throws(
+    () => npmFolder("/home/person", cache(501, 0o40777), 501),
+    /\.npm can be written by every account/,
+  );
+});
+
+// fails without the fix: only ~/.npm itself was checked, and npx runs packages from the folders inside it.
+test("refuses npm's package folders inside the cache, or a cache that is not a folder, and says how to fix it", () => {
+  const own = { isDirectory: () => true, uid: 501, mode: 0o40755 };
+  const at = (name, stat) => (path) =>
+    path === "/home/person" ? own : path.replaceAll("\\", "/").endsWith(name) ? stat : own;
+  for (const inner of ["/.npm/_npx", "/.npm/_cacache"]) {
+    assert.throws(
+      () => npmFolder("/home/person", at(inner, { ...own, uid: 0 }), 501),
+      (error) =>
+        error.message.includes(inner.slice(1).replace("/", sep)) &&
+        /another account.*chown -R/.test(error.message),
+    );
+    assert.throws(
+      () => npmFolder("/home/person", at(inner, { ...own, mode: 0o40777 }), 501),
+      (error) =>
+        error.message.includes(inner.slice(1).replace("/", sep)) &&
+        /every account.*chmod -R o-w/.test(error.message),
+    );
+    assert.equal(npmFolder("/home/person", at(inner, undefined), 501), "/home/person");
+    assert.equal(
+      npmFolder("/home/person", at(inner, { ...own, mode: 0o40775 }), 501),
+      "/home/person",
+    );
+  }
+  const file = { isDirectory: () => false, uid: 501, mode: 0o100644 };
+  assert.throws(() => npmFolder("/home/person", at("/.npm", file), 501), /\.npm is not a folder/);
+});
 
 test("starts npx in the home folder and never falls back to a shared folder", () => {
   const folder = (uid, mode) => () => ({ isDirectory: () => true, uid, mode });
