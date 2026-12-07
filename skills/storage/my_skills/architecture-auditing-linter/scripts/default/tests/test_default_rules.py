@@ -7,6 +7,7 @@ SCRIPTS_DIR = Path(__file__).resolve().parents[2]
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
+from default.async_hygiene import AsyncHygieneRule
 from default.base import FileContext
 from default.code_complexity import CodeComplexityRule
 from default.code_duplication import CodeDuplicationRule
@@ -633,3 +634,107 @@ def test_linter_scans_config_init(tmp_path):
     assert "src/config/paths.py" not in results
     assert "src/config/__init__.py" in results
     assert any("Readability Violation" in v for v in results["src/config/__init__.py"])
+
+
+def test_async_hygiene_fp_and_tp():
+    fp_code = '''
+import asyncio
+import fcntl
+import subprocess
+from abc import abstractmethod
+from sqlalchemy import delete
+from src.config import write_json
+
+class CleanService:
+    async def start(self):
+        self._running = True
+
+    async def __aexit__(self, exc_type, exc_val, exc_tb):
+        fcntl.flock(1, fcntl.LOCK_UN)
+
+    @abstractmethod
+    async def abstract_hook(self):
+        ...
+
+    async def stream_items(self):
+        yield "ok"
+
+    async def nonblocking_lock(self):
+        fcntl.flock(1, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        await asyncio.sleep(0.05)
+
+    async def safe_offload(self, session, Model):
+        await asyncio.to_thread(write_json, "data/x.json", {"ok": True})
+        loop = asyncio.get_running_loop()
+        await loop.run_in_executor(None, subprocess.run, ["echo", "hi"])
+        await session.execute(delete(Model))
+
+async def custom_error_handler(request, exc):
+    return {"error": str(exc)}
+'''
+    v_fp, _ = _run(AsyncHygieneRule, fp_code)
+    assert v_fp == []
+
+    tp_code = '''
+import asyncio
+import requests
+import subprocess
+import time
+from src.config import delete, read_json, write_json
+
+class BadService:
+    def _save_state(self):
+        write_json("data/state.json", {"a": 1})
+
+    async def blocking_calls(self):
+        time.sleep(1)
+        requests.get("https://example.com")
+        subprocess.run(["ls"])
+        await asyncio.sleep(0)
+
+    async def single_disk_io(self):
+        await asyncio.sleep(0)
+        delete("data/old")
+
+    async def batched_disk_io(self):
+        await asyncio.sleep(0)
+        data = read_json("data/a.json")
+        self._save_state()
+        return data
+
+    async def pure_math(self, x: int) -> int:
+        return x + 1
+
+@router.get("/ping")
+async def ping_route():
+    return {"ok": True}
+'''
+    v_tp, _ = _run(AsyncHygieneRule, tp_code)
+    assert any("time.sleep()" in v and "asyncio.sleep" in v for v in v_tp)
+    assert any("requests.get()" in v and "httpx.AsyncClient" in v for v in v_tp)
+    assert any("subprocess.run()" in v and "create_subprocess_exec" in v for v in v_tp)
+    assert any("Async Disk I/O" in v and "delete()" in v and "to_thread" in v for v in v_tp)
+    assert any("Multiple blocking disk I/O" in v and "Group these file operations" in v for v in v_tp)
+    assert any("Unnecessary Async" in v and "pure_math" in v for v in v_tp)
+    assert any("Unnecessary Async" in v and "ping_route" in v and "route" in v for v in v_tp)
+
+
+def test_linter_dynamically_discovers_async_hygiene():
+    if "helpers" not in sys.modules:
+        m_pkg = types.ModuleType("helpers")
+        m_tool = types.ModuleType("helpers.tool")
+        class Tool:
+            def __init__(self, args=None):
+                self.args = args or {}
+        class Response:
+            def __init__(self, message="", break_loop=False):
+                self.message = message
+                self.break_loop = break_loop
+        m_tool.Tool = Tool
+        m_tool.Response = Response
+        sys.modules["helpers"] = m_pkg
+        sys.modules["helpers.tool"] = m_tool
+
+    from linter import Linter
+    loaded = {name for name, _ in Linter(args={})._load_default_rules(set())}
+    assert "async_hygiene" in loaded
