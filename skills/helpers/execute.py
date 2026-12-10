@@ -373,9 +373,9 @@ def _load_payload(source: str) -> dict:
 def _print_usage() -> None:
     print(__doc__ or "human-skills Command Center")
     print("\nUsage:")
-    print("  • human-skills --list [all | <dir_name>] (or --list-all)")
-    print("  • human-skills --skill_info <skill_name>")
-    print("  • human-skills --tool_info <tool_name>")
+    print("  • human-skills --list [all | <dir_name>] (or --list-all, --all)")
+    print("  • human-skills --skill_info <skill_name> (or --skill-info)")
+    print("  • human-skills --tool_info <tool_name> (or --tool-info)")
     print("  • human-skills '{\"tool_name\": \"<name>\", \"tool_args\": {...}}'")
     print("  • human-skills --json '{\"tool_name\": \"<name>\", \"tool_args\": {...}}'  (machine-readable JSON)")
     print("  • human-skills payload.json  (file path, Windows-safe)")
@@ -596,9 +596,9 @@ def main() -> None:
         _print_usage()
         sys.exit(0)
 
-    if sys.argv[1] == "--skill_info":
+    if sys.argv[1] in ("--skill_info", "--skill-info"):
         if len(sys.argv) < 3:
-            print("Error: --skill_info requires a skill name.", file=sys.stderr)
+            print("Error: --skill_info (--skill-info) requires a skill name.", file=sys.stderr)
             sys.exit(1)
         skill_name = sys.argv[2]
         skill_md_path = _find_skill_md(skill_name)
@@ -608,9 +608,9 @@ def main() -> None:
         print(read_text(skill_md_path))
         sys.exit(0)
 
-    if sys.argv[1] == "--tool_info":
+    if sys.argv[1] in ("--tool_info", "--tool-info"):
         if len(sys.argv) < 3:
-            print("Error: --tool_info requires an exact tool name.", file=sys.stderr)
+            print("Error: --tool_info (--tool-info) requires an exact tool name.", file=sys.stderr)
             sys.exit(1)
         target_tool = sys.argv[2]
         registry = _build_registry()
@@ -638,8 +638,8 @@ def main() -> None:
         print(json.dumps(output, indent=2))
         sys.exit(0)
 
-    if sys.argv[1] in ("--list", "--list-all", "--list_all", "--list all"):
-        list_args = ["all"] if sys.argv[1] in ("--list-all", "--list_all", "--list all") else sys.argv[2:]
+    if sys.argv[1] in ("--list", "--list-all", "--list_all", "--list all", "--all"):
+        list_args = ["all"] if sys.argv[1] in ("--list-all", "--list_all", "--list all", "--all") else sys.argv[2:]
         _handle_list(list_args)
 
     if sys.argv[1] in ("--tool", "--tool_name", "--tool-name") or sys.argv[1].startswith("--tool"):
@@ -678,6 +678,15 @@ def main() -> None:
         message, ok = dispatch_with_status(payload)
         print(message)
         sys.exit(0 if ok else 1)
+
+    if sys.argv[1].startswith("-"):
+        err_msg = f"Error: Unknown option '{sys.argv[1]}'."
+        if wants_json:
+            print(json.dumps({"status": "validation_error", "phase": "ingested", "message": err_msg}, indent=2))
+        else:
+            print(err_msg, file=sys.stderr)
+            print("Run 'human-skills --help' to see available options.", file=sys.stderr)
+        sys.exit(1)
 
     source = " ".join(sys.argv[1:])
     try:
