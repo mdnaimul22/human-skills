@@ -598,7 +598,7 @@ def main() -> None:
 
     if sys.argv[1] in ("--skill_info", "--skill-info"):
         if len(sys.argv) < 3:
-            print("Error: --skill_info requires a skill name.", file=sys.stderr)
+            print("Error: --skill_info (--skill-info) requires a skill name.", file=sys.stderr)
             sys.exit(1)
         skill_name = sys.argv[2]
         skill_md_path = _find_skill_md(skill_name)
@@ -610,7 +610,7 @@ def main() -> None:
 
     if sys.argv[1] in ("--tool_info", "--tool-info"):
         if len(sys.argv) < 3:
-            print("Error: --tool_info requires an exact tool name.", file=sys.stderr)
+            print("Error: --tool_info (--tool-info) requires an exact tool name.", file=sys.stderr)
             sys.exit(1)
         target_tool = sys.argv[2]
         registry = _build_registry()

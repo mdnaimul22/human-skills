@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-set -e
+set -eu
 
 echo "🚀 Installing human-skills global CLI dispatcher..."
 
@@ -13,25 +13,24 @@ if [ ! -f "$EXEC_PATH" ]; then
     exit 1
 fi
 
-PYTHON_BIN=""
-for candidate in python3.13 python3.12 python3.11 python3.10 python3 python; do
-    if command -v "$candidate" >/dev/null 2>&1; then
-        if "$candidate" -c "import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)" >/dev/null 2>&1; then
-            PYTHON_BIN="$(command -v "$candidate")"
-            break
-        fi
-    fi
-done
-
-if [ -z "$PYTHON_BIN" ]; then
-    for candidate in python3 python python3.9; do
+find_python() {
+    min_major="$1"
+    min_minor="$2"
+    shift 2
+    for candidate in "$@"; do
         if command -v "$candidate" >/dev/null 2>&1; then
-            if "$candidate" -c "import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)" >/dev/null 2>&1; then
-                PYTHON_BIN="$(command -v "$candidate")"
-                break
+            if "$candidate" -c "import sys; sys.exit(0 if sys.version_info >= ($min_major, $min_minor) else 1)" >/dev/null 2>&1; then
+                command -v "$candidate"
+                return 0
             fi
         fi
     done
+    return 1
+}
+
+PYTHON_BIN="$(find_python 3 10 python3 python python3.13 python3.12 python3.11 python3.10 || true)"
+if [ -z "$PYTHON_BIN" ]; then
+    PYTHON_BIN="$(find_python 3 9 python3 python python3.9 || true)"
 fi
 
 if [ -z "$PYTHON_BIN" ]; then
@@ -68,14 +67,7 @@ if [ -z "$PYTHON_BIN" ]; then
         fi
     fi
 
-    for candidate in python3 python; do
-        if command -v "$candidate" >/dev/null 2>&1; then
-            if "$candidate" -c "import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)" >/dev/null 2>&1; then
-                PYTHON_BIN="$(command -v "$candidate")"
-                break
-            fi
-        fi
-    done
+    PYTHON_BIN="$(find_python 3 9 python3 python || true)"
 
     if [ -z "$PYTHON_BIN" ]; then
         echo "❌ Error: Python 3 (>= 3.9) is required but could not be installed automatically." >&2
@@ -96,18 +88,26 @@ fi
 mkdir -p "$DEST_DIR"
 DEST_FILE="$DEST_DIR/human-skills"
 
+SHIM_PYTHON="$PYTHON_BIN"
+if [ "$DEST_DIR" != "$HOME/.local/bin" ]; then
+    case "$PYTHON_BIN" in
+        "$HOME"/*) SHIM_PYTHON="" ;;
+    esac
+fi
+
 cat << EOF > "$DEST_FILE"
 #!/usr/bin/env sh
-if [ -x "$PYTHON_BIN" ]; then
-    exec "$PYTHON_BIN" "$EXEC_PATH" "\$@"
-elif command -v python3 >/dev/null 2>&1; then
-    exec python3 "$EXEC_PATH" "\$@"
-elif command -v python >/dev/null 2>&1; then
-    exec python "$EXEC_PATH" "\$@"
-else
-    echo "❌ Error: Python 3 not found in PATH." >&2
-    exit 127
+if [ -n "$SHIM_PYTHON" ] && [ -x "$SHIM_PYTHON" ]; then
+    exec "$SHIM_PYTHON" "$EXEC_PATH" "\$@"
 fi
+if command -v python3 >/dev/null 2>&1; then
+    exec python3 "$EXEC_PATH" "\$@"
+fi
+if command -v python >/dev/null 2>&1; then
+    exec python "$EXEC_PATH" "\$@"
+fi
+echo "❌ Error: Python 3 not found in PATH." >&2
+exit 127
 EOF
 
 chmod +x "$DEST_FILE"
@@ -138,17 +138,19 @@ case ":$PATH:" in
                 fi
             fi
         done
-        export PATH="$DEST_DIR:$PATH"
         ;;
 esac
 
 echo "🔍 Verifying installation..."
-if "$DEST_FILE" --list >/dev/null 2>&1; then
-    echo "✅ Verification passed! 'human-skills' command is verified functional."
-else
-    echo "❌ Verification failed: '$DEST_FILE' could not be executed." >&2
+if ! "$DEST_FILE" --list-all >/dev/null 2>&1; then
+    echo "❌ Verification failed: '$DEST_FILE --list-all' could not be executed." >&2
     exit 1
 fi
+if ! "$DEST_FILE" --tool_info tree_gen >/dev/null 2>&1; then
+    echo "❌ Verification failed: '$DEST_FILE --tool_info tree_gen' could not be executed." >&2
+    exit 1
+fi
+echo "✅ Verification passed! 'human-skills' is verified functional."
 
 echo ""
 echo "================================================================="
@@ -165,7 +167,9 @@ if [ "$PATH_NEEDS_RELOAD" -eq 1 ]; then
     else
         echo "   Run: export PATH=\"$DEST_DIR:\$PATH\""
     fi
-    echo "   Tip: Run 'sudo ./scripts/install.sh' to install system-wide in /usr/local/bin."
+    if [ "$DEST_DIR" != "/usr/local/bin" ]; then
+        echo "   Tip: Run 'sudo ./scripts/install.sh' to install system-wide in /usr/local/bin."
+    fi
 fi
 echo ""
 echo "You can now run 'human-skills' from ANY directory:"

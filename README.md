@@ -34,7 +34,7 @@ Choose the installation method for your operating system:
 chmod +x scripts/install.sh
 ./scripts/install.sh
 ```
-> If installed to `~/.local/bin` (without `sudo`), reload your shell (`source ~/.bashrc` or `source ~/.zshrc`) or open a new terminal. To install system-wide into `/usr/local/bin` (immediately available in all terminals and IDE agents), run `sudo ./scripts/install.sh`.
+> Installs the `human-skills` wrapper with the detected Python. If the binary lands in `~/.local/bin`, reload your shell (`source ~/.bashrc` or `source ~/.zshrc`) or open a new terminal. For a system-wide install in `/usr/local/bin`, run `sudo ./scripts/install.sh`.
 
 #### Windows (PowerShell)
 ```powershell
@@ -47,18 +47,18 @@ scripts\install.bat
 ```
 
 #### Universal (pip / pipx)
-Modern Linux/macOS distributions (Ubuntu 23.04+/24.04, Debian 12+, Fedora, Homebrew Python) enforce PEP 668 (`externally-managed-environment`), which blocks bare `pip install -e .` into system Python. Use one of the options below:
+Modern Linux/macOS distributions (Ubuntu 23.04+/24.04, Debian 12+, Fedora, Homebrew Python) enforce PEP 668 and reject bare `pip install -e .` with `error: externally-managed-environment`. Use one option:
 
 ```bash
-# Option A: Virtual environment (works everywhere)
+# Option A: virtual environment (recommended)
 python3 -m venv .venv
-.venv/bin/pip install -e .
+.venv/bin/python -m pip install -e .
 
-# Option B: Isolated global CLI via pipx
+# Option B: isolated global CLI via pipx
 pipx install -e .
 
-# Option C: Direct user install on PEP 668 systems
-pip install --user --break-system-packages -e .
+# Option C: user install on PEP 668 systems (pip >= 23.0.1)
+python3 -m pip install --user --break-system-packages -e .
 ```
 
 ### Usage
